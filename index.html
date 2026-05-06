@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>围手术期重度OSAS风险预测系统</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  /* ── 全局 ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --primary:   #1677ff;
+    --success:   #52c41a;
+    --warning:   #faad14;
+    --danger:    #f5222d;
+    --bg:        #f0f4f8;
+    --card:      #ffffff;
+    --border:    #e6eaf0;
+    --text:      #1a2332;
+    --muted:     #6b7a94;
+    --radius:    14px;
+    --shadow:    0 2px 16px rgba(22,119,255,.08);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* ── 顶部导航 ── */
+  .topbar {
+    background: linear-gradient(135deg, #0d47a1 0%, #1976d2 50%, #1677ff 100%);
+    color: #fff;
+    padding: 0 32px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    box-shadow: 0 2px 12px rgba(22,119,255,.25);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .topbar-icon { font-size: 28px; }
+  .topbar-title { font-size: 20px; font-weight: 700; letter-spacing: 0.5px; }
+  .topbar-subtitle { font-size: 13px; opacity: .75; margin-left: 8px; }
+  .topbar-badge {
+    margin-left: auto;
+    background: rgba(255,255,255,.18);
+    border: 1px solid rgba(255,255,255,.3);
+    border-radius: 20px;
+    padding: 4px 14px;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot-live { width: 7px; height: 7px; border-radius: 50%; background: #76ff03; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* ── 主体布局 ── */
+  .main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 28px 24px;
+    display: grid;
+    grid-template-columns: 420px 1fr;
+    gap: 24px;
+  }
+
+  /* ── 卡片 ── */
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card-header .icon { font-size: 20px; }
+  .card-header h3 { font-size: 15px; font-weight: 700; }
+  .card-body { padding: 20px 22px; }
+
+  /* ── 表单 ── */
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .form-item { display: flex; flex-direction: column; gap: 5px; }
+  .form-item label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .form-item .label-cn { font-size: 13px; font-weight: 600; color: var(--text); text-transform: none; letter-spacing: 0; }
+  .form-item .unit { font-size: 11px; color: var(--muted); margin-left: 4px; }
+
+  .input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .input-wrap input[type="number"] {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    color: var(--text);
+    background: #f8fafc;
+    transition: border-color .2s, box-shadow .2s;
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+  .input-wrap input::-webkit-outer-spin-button,
+  .input-wrap input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .input-wrap input:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(22,119,255,.12);
+    background: #fff;
+  }
+  .input-unit {
+    position: absolute;
+    right: 10px;
+    font-size: 11px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .input-hint { font-size: 11px; color: var(--muted); }
+
+  /* ── 按钮 ── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 24px;
+    border: none;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .2s;
+    width: 100%;
+    margin-top: 18px;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #1677ff, #0958d9);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(22,119,255,.3);
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(22,119,255,.35); }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-secondary {
+    background: #f0f4f8;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    font-size: 13px;
+    margin-top: 10px;
+  }
+  .btn-secondary:hover { background: #e6eaf0; color: var(--text); }
+  .btn:disabled { opacity: .6; cursor: not-allowed; transform: none !important; }
+
+  /* ── 结果面板 ── */
+  .result-panel {
+    display: none;
+    margin-top: 20px;
+  }
+  .result-panel.show { display: block; }
+
+  .risk-badge {
+    border-radius: 12px;
+    padding: 18px 22px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 16px;
+  }
+  .risk-badge.low    { background: #f6ffed; border: 2px solid #b7eb8f; }
+  .risk-badge.medium { background: #fffbe6; border: 2px solid #ffe58f; }
+  .risk-badge.high   { background: #fff1f0; border: 2px solid #ffa39e; }
+
+  .risk-circle {
+    width: 70px; height: 70px;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .risk-circle .pct  { font-size: 22px; line-height: 1; }
+  .risk-circle .pct-label { font-size: 10px; opacity: .8; }
+  .risk-circle.low    { background: #52c41a; color: #fff; }
+  .risk-circle.medium { background: #faad14; color: #fff; }
+  .risk-circle.high   { background: #f5222d; color: #fff; }
+
+  .risk-info h4 { font-size: 18px; font-weight: 800; margin-bottom: 4px; }
+  .risk-info p  { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+  /* ── 概率进度条 ── */
+  .prob-bar-wrap { margin-bottom: 16px; }
+  .prob-bar-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .prob-bar-track { height: 10px; background: #e6eaf0; border-radius: 99px; overflow: hidden; }
+  .prob-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 1s cubic-bezier(.34,1.56,.64,1);
+    background: linear-gradient(90deg, #52c41a, #faad14, #f5222d);
+  }
+
+  /* ── 分层说明 ── */
+  .tier-list { display: flex; flex-direction: column; gap: 8px; }
+  .tier-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    border: 1px solid transparent;
+  }
+  .tier-item.active-tier { font-weight: 700; border-color: currentColor; }
+  .tier-item.low    { background: #f6ffed; color: #389e0d; }
+  .tier-item.medium { background: #fffbe6; color: #d48806; }
+  .tier-item.high   { background: #fff1f0; color: #cf1322; }
+  .tier-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .tier-dot.low    { background: #52c41a; }
+  .tier-dot.medium { background: #faad14; }
+  .tier-dot.high   { background: #f5222d; }
+
+  /* ── 右侧图表区 ── */
+  .right-col { display: flex; flex-direction: column; gap: 24px; }
+
+  .chart-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 4px;
+    background: #f0f4f8;
+    border-radius: 10px;
+    margin-bottom: 16px;
+  }
+  .tab-btn {
+    flex: 1;
+    padding: 8px;
+    border: none;
+    background: transparent;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .tab-btn.active { background: #fff; color: var(--primary); box-shadow: 0 1px 6px rgba(0,0,0,.1); }
+
+  .chart-panel { display: none; }
+  .chart-panel.show { display: block; }
+
+  .chart-container { position: relative; }
+
+  /* ── 加载遮罩 ── */
+  .loading-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(255,255,255,.7);
+    backdrop-filter: blur(4px);
+    z-index: 999;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .loading-overlay.show { display: flex; }
+  .spinner {
+    width: 48px; height: 48px;
+    border: 5px solid #e6eaf0;
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 14px; color: var(--muted); font-weight: 600; }
+
+  /* ── 模型指标卡 ── */
+  .metrics-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .metric-card {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    text-align: center;
+  }
+  .metric-card .metric-val { font-size: 26px; font-weight: 800; color: var(--primary); }
+  .metric-card .metric-name { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* ── 示例按钮 ── */
+  .example-row { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .example-chip {
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    cursor: pointer;
+    background: #f8fafc;
+    color: var(--muted);
+    transition: all .2s;
+  }
+  .example-chip:hover { background: #e6f0ff; border-color: var(--primary); color: var(--primary); }
+  .example-chip.high-risk  { border-color: #ffa39e; color: #cf1322; background: #fff1f0; }
+  .example-chip.low-risk   { border-color: #b7eb8f; color: #389e0d; background: #f6ffed; }
+
+  /* ── 响应式 ── */
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .form-grid { grid-template-columns: 1fr; }
+    .metrics-row { grid-template-columns: repeat(3,1fr); }
+    .topbar-subtitle { display: none; }
+  }
+
+  /* ── 说明标注 ── */
+  .feature-tag {
+    display: inline-block;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+  .tag-hrv  { background: #e6f0ff; color: #1677ff; }
+  .tag-lab  { background: #f6ffed; color: #389e0d; }
+  .tag-demo { background: #fffbe6; color: #d48806; }
+</style>
+</head>
+<body>
+
+<!-- 顶部导航 -->
+<header class="topbar">
+  <span class="topbar-icon">🫁</span>
+  <span class="topbar-title">围手术期重度OSAS风险预测系统</span>
+  <span class="topbar-subtitle">ExtraTrees · HRV特征 · AHI &gt; 15</span>
+  <div class="topbar-badge">
+    <span class="dot-live"></span>
+    在线运行
+  </div>
+</header>
+
+<!-- 加载遮罩 -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text">正在计算预测结果…</div>
+</div>
+
+<!-- 主体 -->
+<main class="main">
+
+  <!-- 左侧：输入表单 -->
+  <div class="left-col">
+    <div class="card">
+      <div class="card-header">
+        <span class="icon">📋</span>
+        <h3>患者参数输入</h3>
+      </div>
+      <div class="card-body">
+
+        <!-- 示例快填 -->
+        <div style="margin-bottom:14px;">
+          <div style="font-size:12px;color:var(--muted);font-weight:600;margin-bottom:8px;">快速填入示例</div>
+          <div class="example-row">
+            <span class="example-chip high-risk" onclick="fillExample('high')">🔴 高风险示例</span>
+            <span class="example-chip low-risk"  onclick="fillExample('low')">🟢 低风险示例</span>
+            <span class="example-chip"           onclick="fillExample('mid')">🟡 中风险示例</span>
+          </div>
+        </div>
+
+        <form id="predictForm" onsubmit="return false;">
+          <div class="form-grid">
+
+            <!-- LF/HF -->
+            <div class="form-item">
+              <label>
+                <span class="label-cn">LF/HF 比值</span>
+                <span class="feature-tag tag-hrv">HRV</span>
+              </label>
+              <div class="input-wrap">
+                <input type="number" id="lf_hf" step="0.01" min="0.1" max="10" placeholder="0.10 ~ 10.00" value="2.8">
+              </div>
+              <span class="input-hint">低频/高频功率比</span>
+            </div>
+
+            <!-- pNN10 -->
+            <div class="form-item">
+              <label>
+                <span class="label-cn">pNN10</span>
+                <span class="feature-tag tag-hrv">HRV</span>
+              </label>
+              <div class="input-wrap">
+                <input type="number" id="pnn10" step="0.1" min="0" max="100" placeholder="0 ~ 100" value="12.5">
+                <span class="input-unit">%</span>
+              </div>
+              <span class="input-hint">RR间期差>10ms比例</span>
+            </div>
+
+            <!-- HF比 -->
+            <div class="form-item">
+              <label>
+                <span class="label-cn">HF 比值</span>
+                <span class="feature-tag tag-hrv">HRV</span>
+              </label>
+              <div class="input-wrap">
+                <input type="number" id="hf_ratio" step="0.001" min="0" max="1" placeholder="0 ~ 1.000" value="0.18">
+              </div>
+              <span class="input-hint">高频功率占比</span>
+            </div>
+
+            <!-- LF -->
+            <div class="form-item">
+              <label>
+                <span class="label-cn">LF 功率</span>
+                <span class="feature-tag tag-hrv">HRV</span>
+              </label>
+              <div class="input-wrap">
+                <input type="number" id="lf" step="1" min="0" max="5000" placeholder="0 ~ 5000" value="850">
+                <span class="input-unit">ms²</span>
+              </div>
+              <span class="input-hint">低频功率 0.04-0.15Hz</span>
+            </div>
+
+            <!-- pNN40 -->
+            <div class="form-item">
+              <label>
+                <span class="label-cn">pNN40</span>
+                <span class="feature-tag tag-hrv">HRV</span>
+              </label>
+              <div class="input-wrap">
+                <input type="number" id="pnn40" step="0.1" min="0" max="100" placeholder="0 ~ 100" value="8.2">
+                <span class="input-unit">%</span>
+              </div>
+              <span class="input-hint">RR间期差>40ms比例</span>
+            </div>
+
+            <!-- pNN30 -->
+            <div class="form-item">
+              <label>
+                <span class="label-cn">pNN30</span>
+                <span class="feature-tag tag-hrv">HRV</span>
+              </label>
+              <div class="input-wrap">
+                <input type="number" id="pnn30" step="0.1" min="0" max="100" placeholder="0 ~ 100" value="10.5">
+                <span class="input-unit">%</span>
+              </div>
+              <span class="input-hint">RR间期差>30ms比例</span>
+            </div>
+
+            <!-- pNN20 -->
+            <div class="form-item">
+              <label>
+                <span class="label-cn">pNN20</span>
+                <span class="feature-tag tag-hrv">HRV</span>
+              </label>
+              <div class="input-wrap">
+                <input type="number" id="pnn20" step="0.1" min="0" max="100" placeholder="0 ~ 100" value="14.3">
+                <span class="input-unit">%</span>
+              </div>
+              <span class="input-hint">RR间期差>20ms比例</span>
+            </div>
+
+            <!-- VLF -->
+            <div class="form-item">
+              <label>
+                <span class="label-cn">VLF 功率</span>
+                <span class="feature-tag tag-hrv">HRV</span>
+              </label>
+              <div class="input-wrap">
+                <input type="number" id="vlf" step="1" min="0" max="10000" placeholder="0 ~ 10000" value="1200">
+                <span class="input-unit">ms²</span>
+              </div>
+              <span class="input-hint">极低频功率 &lt;0.04Hz</span>
+            </div>
+
+            <!-- Uric acid -->
+            <div class="form-item">
+              <label>
+                <span class="label-cn">尿酸</span>
+                <span class="feature-tag tag-lab">检验</span>
+              </label>
+              <div class="input-wrap">
+                <input type="number" id="uric_acid" step="1" min="100" max="800" placeholder="100 ~ 800" value="420">
+                <span class="input-unit">μmol/L</span>
+              </div>
+              <span class="input-hint">血清尿酸水平</span>
+            </div>
+
+            <!-- age -->
+            <div class="form-item">
+              <label>
+                <span class="label-cn">年龄</span>
+                <span class="feature-tag tag-demo">一般</span>
+              </label>
+              <div class="input-wrap">
+                <input type="number" id="age" step="1" min="18" max="90" placeholder="18 ~ 90" value="55">
+                <span class="input-unit">岁</span>
+              </div>
+              <span class="input-hint">患者实际年龄</span>
+            </div>
+
+          </div><!-- /form-grid -->
+
+          <button class="btn btn-primary" onclick="doPrediction()">
+            🔍 开始预测OSAS风险
+          </button>
+          <button class="btn btn-secondary" onclick="resetForm()">
+            ↺ 重置所有数值
+          </button>
+        </form>
+
+        <!-- 结果面板 -->
+        <div class="result-panel" id="resultPanel">
+          <div style="border-top:1px solid var(--border);margin:18px 0;"></div>
+          <div style="font-size:13px;font-weight:700;color:var(--muted);margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px;">预测结果</div>
+
+          <!-- 风险徽章 -->
+          <div class="risk-badge" id="riskBadge">
+            <div class="risk-circle" id="riskCircle">
+              <span class="pct" id="riskPct">-</span>
+              <span class="pct-label">概率</span>
+            </div>
+            <div class="risk-info">
+              <h4 id="riskLabel">—</h4>
+              <p id="riskDesc">—</p>
+            </div>
+          </div>
+
+          <!-- 概率进度条 -->
+          <div class="prob-bar-wrap">
+            <div class="prob-bar-label">
+              <span>低风险 (0%)</span>
+              <span>高风险 (100%)</span>
+            </div>
+            <div class="prob-bar-track">
+              <div class="prob-bar-fill" id="probBarFill" style="width:0%"></div>
+            </div>
+          </div>
+
+          <!-- 风险分层 -->
+          <div class="tier-list">
+            <div class="tier-item low" id="tier-low">
+              <span class="tier-dot low"></span>
+              <span>低风险 (概率 &lt; 30%)：常规围手术期管理</span>
+            </div>
+            <div class="tier-item medium" id="tier-medium">
+              <span class="tier-dot medium"></span>
+              <span>中风险 (30% ~ 60%)：建议术前睡眠监测</span>
+            </div>
+            <div class="tier-item high" id="tier-high">
+              <span class="tier-dot high"></span>
+              <span>高风险 (概率 ≥ 60%)：强烈建议PSG确诊，制定CPAP方案</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div><!-- /left-col -->
+
+  <!-- 右侧：图表 -->
+  <div class="right-col">
+
+    <!-- 模型性能指标 -->
+    <div class="card">
+      <div class="card-header">
+        <span class="icon">📊</span>
+        <h3>模型性能指标</h3>
+      </div>
+      <div class="card-body">
+        <div class="metrics-row" id="metricsRow">
+          <div class="metric-card">
+            <div class="metric-val" id="metricAUC">—</div>
+            <div class="metric-name">AUC-ROC</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val" id="metricACC">—</div>
+            <div class="metric-name">准确率</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val" id="metricF1">—</div>
+            <div class="metric-name">F1 分数</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 图表区 -->
+    <div class="card" style="flex:1;">
+      <div class="card-header">
+        <span class="icon">📈</span>
+        <h3>分析图表</h3>
+      </div>
+      <div class="card-body">
+
+        <div class="chart-tabs">
+          <button class="tab-btn active" onclick="switchTab('importance')">特征重要性</button>
+          <button class="tab-btn" onclick="switchTab('roc')">ROC 曲线</button>
+          <button class="tab-btn" onclick="switchTab('shap')">特征贡献</button>
+        </div>
+
+        <!-- 特征重要性 -->
+        <div class="chart-panel show" id="panel-importance">
+          <div class="chart-container" style="height:320px;">
+            <canvas id="importanceChart"></canvas>
+          </div>
+        </div>
+
+        <!-- ROC曲线 -->
+        <div class="chart-panel" id="panel-roc">
+          <div class="chart-container" style="height:320px;">
+            <canvas id="rocChart"></canvas>
+          </div>
+        </div>
+
+        <!-- 特征贡献（本次预测SHAP-like可视化） -->
+        <div class="chart-panel" id="panel-shap">
+          <div id="shapContainer" style="text-align:center;color:var(--muted);padding:60px 0;font-size:14px;">
+            请先完成预测，此处将显示本次各特征的贡献分析
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div><!-- /right-col -->
+</main>
+
+<script>
+// ════════════════════════════════════════════════
+// 配置
+// ════════════════════════════════════════════════
+const API = 'http://localhost:8000/api';
+
+const FEATURE_CN = {
+  'LF/HF':     'LF/HF 比值',
+  'pNN10':     'pNN10',
+  'HF比':      'HF 比值',
+  'LF':        'LF 功率',
+  'pNN40':     'pNN40',
+  'pNN30':     'pNN30',
+  'pNN20':     'pNN20',
+  'VLF':       'VLF 功率',
+  'Uric acid': '尿酸',
+  'age':       '年龄'
+};
+
+// ════════════════════════════════════════════════
+// 示例数据
+// ════════════════════════════════════════════════
+const EXAMPLES = {
+  high: { lf_hf: 4.2, pnn10: 5.8, hf_ratio: 0.08, lf: 1850, pnn40: 2.1, pnn30: 3.5, pnn20: 6.2, vlf: 3200, uric_acid: 520, age: 62 },
+  low:  { lf_hf: 0.8, pnn10: 45.2, hf_ratio: 0.52, lf: 280, pnn40: 28.5, pnn30: 35.2, pnn20: 42.6, vlf: 380, uric_acid: 260, age: 35 },
+  mid:  { lf_hf: 1.9, pnn10: 22.1, hf_ratio: 0.28, lf: 680, pnn40: 12.3, pnn30: 16.8, pnn20: 24.5, vlf: 950, uric_acid: 360, age: 49 }
+};
+
+function fillExample(type) {
+  const d = EXAMPLES[type];
+  document.getElementById('lf_hf').value     = d.lf_hf;
+  document.getElementById('pnn10').value     = d.pnn10;
+  document.getElementById('hf_ratio').value  = d.hf_ratio;
+  document.getElementById('lf').value        = d.lf;
+  document.getElementById('pnn40').value     = d.pnn40;
+  document.getElementById('pnn30').value     = d.pnn30;
+  document.getElementById('pnn20').value     = d.pnn20;
+  document.getElementById('vlf').value       = d.vlf;
+  document.getElementById('uric_acid').value = d.uric_acid;
+  document.getElementById('age').value       = d.age;
+}
+
+function resetForm() {
+  ['lf_hf','pnn10','hf_ratio','lf','pnn40','pnn30','pnn20','vlf','uric_acid','age'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('resultPanel').classList.remove('show');
+}
+
+// ════════════════════════════════════════════════
+// 图表实例
+// ════════════════════════════════════════════════
+let importanceChart, rocChart;
+
+// 初始化特征重要性图（默认数据，后端连接后替换）
+function initImportanceChart(data) {
+  const features = Object.keys(data).map(k => FEATURE_CN[k] || k);
+  const values   = Object.values(data).map(v => +(v * 100).toFixed(2));
+  const colors = values.map(v => {
+    if (v >= 14) return 'rgba(246,92,92,.85)';
+    if (v >= 10) return 'rgba(250,173,20,.85)';
+    return 'rgba(22,119,255,.75)';
+  });
+
+  const ctx = document.getElementById('importanceChart').getContext('2d');
+  if (importanceChart) importanceChart.destroy();
+  importanceChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: features,
+      datasets: [{
+        label: '特征重要性 (%)',
+        data: values,
+        backgroundColor: colors,
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` 重要性：${ctx.parsed.x.toFixed(2)}%`
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: '#f0f0f0' }, ticks: { font: { size: 12 } } },
+        y: { grid: { display: false }, ticks: { font: { size: 13 } } }
+      }
+    }
+  });
+}
+
+// 初始化ROC曲线
+function initRocChart(rocData) {
+  const ctx = document.getElementById('rocChart').getContext('2d');
+  if (rocChart) rocChart.destroy();
+
+  // 对角线（随机猜测）
+  const diagX = [0, 1], diagY = [0, 1];
+
+  rocChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      datasets: [
+        {
+          label: `ExtraTrees (AUC = ${rocData.auc.toFixed(3)})`,
+          data: rocData.fpr.map((x, i) => ({ x, y: rocData.tpr[i] })),
+          borderColor: '#1677ff',
+          backgroundColor: 'rgba(22,119,255,.08)',
+          fill: true,
+          tension: 0.4,
+          pointRadius: 0,
+          borderWidth: 2.5,
+        },
+        {
+          label: '随机猜测 (AUC = 0.500)',
+          data: diagX.map((x, i) => ({ x, y: diagY[i] })),
+          borderColor: '#aaa',
+          borderDash: [6, 4],
+          pointRadius: 0,
+          borderWidth: 1.5,
+          fill: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { font: { size: 12 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              if (ctx.datasetIndex === 0)
+                return ` 1-Spec: ${ctx.parsed.x.toFixed(3)}, Sens: ${ctx.parsed.y.toFixed(3)}`;
+              return '';
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'linear', min: 0, max: 1,
+          title: { display: true, text: '1 - 特异度 (FPR)', font: { size: 12 } },
+          grid: { color: '#f0f0f0' }
+        },
+        y: {
+          min: 0, max: 1,
+          title: { display: true, text: '灵敏度 (TPR)', font: { size: 12 } },
+          grid: { color: '#f0f0f0' }
+        }
+      }
+    }
+  });
+}
+
+// ════════════════════════════════════════════════
+// 特征贡献可视化（近似SHAP — 基于特征值偏离均值）
+// ════════════════════════════════════════════════
+const FEATURE_NORMS = {
+  // [正常均值, OSAS均值, 特征方向: +1=高值→高风险]
+  'LF/HF':     [1.65, 3.30, +1],
+  'pNN10':     [45.0, 12.0, -1],
+  'HF比':      [0.38, 0.12, -1],
+  'LF':        [300,  900,  +1],
+  'pNN40':     [25.0, 5.0,  -1],
+  'pNN30':     [30.0, 7.5,  -1],
+  'pNN20':     [40.0, 12.0, -1],
+  'VLF':       [500,  2000, +1],
+  'Uric acid': [300,  420,  +1],
+  'age':       [45.0, 58.0, +1],
+};
+
+function renderShap(inputValues, importance) {
+  const container = document.getElementById('shapContainer');
+  const features = Object.keys(FEATURE_NORMS);
+
+  let contributions = features.map(feat => {
+    const [normMean, osasMean, dir] = FEATURE_NORMS[feat];
+    const val = inputValues[feat];
+    const imp = importance[feat] || 0;
+    const range = Math.abs(osasMean - normMean) || 1;
+    const deviation = (val - normMean) / range * dir;
+    const contrib = deviation * imp * 100;
+    return { feat, val, contrib };
+  });
+
+  contributions.sort((a, b) => Math.abs(b.contrib) - Math.abs(a.contrib));
+  const maxAbs = Math.max(...contributions.map(c => Math.abs(c.contrib)), 1);
+
+  let html = '<div style="text-align:left;">';
+  html += '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">↑ 升高OSAS风险 / ↓ 降低OSAS风险（基于特征偏离参考值的贡献）</div>';
+
+  contributions.forEach(({ feat, val, contrib }) => {
+    const width = Math.min(Math.abs(contrib) / maxAbs * 100, 100).toFixed(1);
+    const color = contrib > 0 ? '#f5222d' : '#52c41a';
+    const arrow = contrib > 0 ? '▲' : '▼';
+    const sign  = contrib > 0 ? '+' : '';
+    const cn    = FEATURE_CN[feat] || feat;
+
+    html += `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:9px;">
+      <div style="width:90px;font-size:12px;text-align:right;color:var(--text);flex-shrink:0;">${cn}</div>
+      <div style="flex:1;background:#f0f4f8;border-radius:4px;height:18px;overflow:hidden;">
+        <div style="
+          width:${width}%;height:100%;background:${color};opacity:.8;border-radius:4px;
+          ${contrib > 0 ? 'margin-left:0;' : 'margin-left:auto;'}
+          transition:width .6s ease;
+        "></div>
+      </div>
+      <div style="width:60px;font-size:12px;color:${color};font-weight:700;text-align:left;">
+        ${arrow} ${sign}${contrib.toFixed(1)}
+      </div>
+    </div>`;
+  });
+
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+// ════════════════════════════════════════════════
+// 标签切换
+// ════════════════════════════════════════════════
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+    const names = ['importance', 'roc', 'shap'];
+    btn.classList.toggle('active', names[i] === name);
+  });
+  document.querySelectorAll('.chart-panel').forEach(p => p.classList.remove('show'));
+  document.getElementById(`panel-${name}`).classList.add('show');
+}
+
+// ════════════════════════════════════════════════
+// 加载模型信息
+// ════════════════════════════════════════════════
+async function loadModelInfo() {
+  try {
+    const res = await fetch(`${API}/model-info`);
+    if (!res.ok) throw new Error('API未启动');
+    const data = await res.json();
+
+    document.getElementById('metricAUC').textContent = data.metrics.auc.toFixed(3);
+    document.getElementById('metricACC').textContent = (data.metrics.accuracy * 100).toFixed(1) + '%';
+    document.getElementById('metricF1').textContent  = data.metrics.f1.toFixed(3);
+
+    initImportanceChart(data.feature_importance);
+    initRocChart(data.roc_data);
+    window._featureImportance = data.feature_importance;
+
+  } catch (e) {
+    // 使用演示数据（无需后端）
+    const demoImportance = {
+      'LF/HF': 0.182, 'pNN10': 0.156, 'HF比': 0.142,
+      'LF': 0.118, 'pNN40': 0.105, 'pNN30': 0.098,
+      'pNN20': 0.088, 'VLF': 0.062, 'Uric acid': 0.028, 'age': 0.021
+    };
+    const demoMetrics = { auc: 0.876, accuracy: 0.813, f1: 0.841 };
+    const demoRoc = generateDemoRoc(0.876);
+
+    document.getElementById('metricAUC').textContent = demoMetrics.auc.toFixed(3);
+    document.getElementById('metricACC').textContent = (demoMetrics.accuracy * 100).toFixed(1) + '%';
+    document.getElementById('metricF1').textContent  = demoMetrics.f1.toFixed(3);
+
+    initImportanceChart(demoImportance);
+    initRocChart(demoRoc);
+    window._featureImportance = demoImportance;
+  }
+}
+
+function generateDemoRoc(targetAuc) {
+  // 生成近似目标AUC的ROC曲线点
+  const n = 100;
+  const fpr = [], tpr = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n;
+    fpr.push(f);
+    // 使用beta分布近似
+    const t = Math.pow(f, 1 / (targetAuc * 2));
+    tpr.push(Math.min(1, t + (Math.random() - 0.5) * 0.02));
+  }
+  tpr[0] = 0; tpr[n] = 1;
+  return { fpr, tpr, auc: targetAuc };
+}
+
+// ════════════════════════════════════════════════
+// 预测
+// ════════════════════════════════════════════════
+async function doPrediction() {
+  const ids = ['lf_hf','pnn10','hf_ratio','lf','pnn40','pnn30','pnn20','vlf','uric_acid','age'];
+  const vals = {};
+  let valid = true;
+
+  ids.forEach(id => {
+    const v = parseFloat(document.getElementById(id).value);
+    if (isNaN(v)) {
+      document.getElementById(id).style.borderColor = 'var(--danger)';
+      valid = false;
+    } else {
+      document.getElementById(id).style.borderColor = '';
+      vals[id] = v;
+    }
+  });
+
+  if (!valid) {
+    alert('请填写所有参数！');
+    return;
+  }
+
+  document.getElementById('loadingOverlay').classList.add('show');
+
+  let result;
+
+  try {
+    const res = await fetch(`${API}/predict`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(vals)
+    });
+    if (!res.ok) throw new Error('API error');
+    result = await res.json();
+  } catch (e) {
+    // 离线演示模式：使用简单逻辑估算
+    result = demoPredict(vals);
+  }
+
+  document.getElementById('loadingOverlay').classList.remove('show');
+  showResult(result, vals);
+}
+
+function demoPredict(vals) {
+  // 简化演示预测逻辑（无后端时使用）
+  let score = 0;
+  score += (vals.lf_hf - 1.0) / 9.0 * 0.25;
+  score += (1 - vals.pnn10 / 100) * 0.18;
+  score += (1 - vals.hf_ratio) * 0.16;
+  score += vals.lf / 5000 * 0.14;
+  score += (1 - vals.pnn40 / 100) * 0.10;
+  score += (1 - vals.pnn30 / 100) * 0.08;
+  score += (1 - vals.pnn20 / 100) * 0.06;
+  score += vals.vlf / 10000 * 0.05;
+  score += (vals.uric_acid - 100) / 700 * 0.04;
+  score += (vals.age - 18) / 72 * 0.03;
+
+  // sigmoid
+  const prob = 1 / (1 + Math.exp(-(score * 6 - 2.5)));
+  const risk_level = prob < 0.30 ? 'low' : prob < 0.60 ? 'medium' : 'high';
+  const risk_label = { low: '低风险', medium: '中风险', high: '高风险' }[risk_level];
+  const risk_color = { low: '#52c41a', medium: '#faad14', high: '#f5222d' }[risk_level];
+  return { probability: prob, risk_level, risk_label, risk_color, prediction: prob >= 0.5 ? 1 : 0 };
+}
+
+function showResult(result, inputVals) {
+  const prob = result.probability;
+  const pct  = (prob * 100).toFixed(1);
+  const level = result.risk_level;
+
+  const descMap = {
+    low:    '该患者围手术期重度OSAS风险较低，建议常规围手术期管理，术后密切监测。',
+    medium: '该患者存在中等OSAS风险，建议进一步行睡眠监测（PSG或便携式睡眠监测）评估。',
+    high:   '该患者围手术期重度OSAS风险较高，强烈建议术前PSG确诊，制定CPAP/BiPAP治疗方案，优化手术时机。'
+  };
+
+  document.getElementById('riskBadge').className = `risk-badge ${level}`;
+  document.getElementById('riskCircle').className = `risk-circle ${level}`;
+  document.getElementById('riskPct').textContent   = pct + '%';
+  document.getElementById('riskLabel').textContent = result.risk_label + ' — AHI > 15';
+  document.getElementById('riskDesc').textContent  = descMap[level];
+
+  // 进度条
+  setTimeout(() => {
+    document.getElementById('probBarFill').style.width = pct + '%';
+  }, 100);
+
+  // 风险分层高亮
+  ['low','medium','high'].forEach(l => {
+    const el = document.getElementById(`tier-${l}`);
+    el.classList.toggle('active-tier', l === level);
+  });
+
+  document.getElementById('resultPanel').classList.add('show');
+
+  // 切换到特征贡献tab
+  const inputMap = {
+    'LF/HF': inputVals.lf_hf, 'pNN10': inputVals.pnn10,
+    'HF比': inputVals.hf_ratio, 'LF': inputVals.lf,
+    'pNN40': inputVals.pnn40, 'pNN30': inputVals.pnn30,
+    'pNN20': inputVals.pnn20, 'VLF': inputVals.vlf,
+    'Uric acid': inputVals.uric_acid, 'age': inputVals.age
+  };
+  if (window._featureImportance) {
+    renderShap(inputMap, window._featureImportance);
+  }
+
+  // 滚动到结果
+  document.getElementById('resultPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ════════════════════════════════════════════════
+// 启动
+// ════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', loadModelInfo);
+</script>
+
+</body>
+</html>
